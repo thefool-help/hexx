@@ -124,6 +124,22 @@ console.log('\n[9] 双杀威胁检测（评估函数）');
   assert(G.evaluate(G.createBoard(N), N, G.RED) === 0, '空盘评估仍为均势 0');
 }
 
+// 实战第 20 手：B11 放任红方 D10 双杀，C11 同时封住两个方向。
+{
+  const b = G.createBoard(11);
+  const pos = cell => G.idx(Number(cell.slice(1)) - 1, cell.charCodeAt(0) - 65, 11);
+  for (const cell of 'K1 J2 I3 H4 H5 G6 F6 E7 E8 D9'.split(' ')) b[pos(cell)] = G.RED;
+  for (const cell of 'J1 I2 G3 I4 E4 G5 C6 A7 D8'.split(' ')) b[pos(cell)] = G.BLUE;
+  const before = b.slice();
+  const m = AI.findBestMove(b, 11, G.BLUE, { maxDepth: 2, timeLimitMs: 1000 });
+  assert(G.idx(m.r, m.c, 11) === pos('C11'), '蓝方走 C11 防止红方双杀');
+  assert(b.every((cell, i) => cell === before[i]), '防守搜索后棋盘完整恢复');
+  b[pos('B11')] = G.BLUE;
+  b[pos('D10')] = G.RED;
+  const wins = G.winningCells(b, 11, G.RED);
+  assert(wins.includes(pos('C11')) && wins.includes(pos('D11')), 'B11 后红下 D10 有两个取胜点');
+}
+
 console.log('\n==============================');
 console.log('通过 ' + passed + ' 项，失败 ' + failed + ' 项');
 process.exit(failed === 0 ? 0 : 1);

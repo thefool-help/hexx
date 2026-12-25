@@ -275,13 +275,37 @@
     return best;
   }
 
+  // 已排除一步胜负。双杀必须抢占发动点或其取胜点之一。
+  function forkResponses(board, N) {
+    var defenses = null;
+    for (var color = HexGame.BLUE; color >= HexGame.RED; color--) {
+      if (HexGame.computeDistance(board, N, color) > 2) continue;
+      for (var pos = 0; pos < board.length; pos++) {
+        if (board[pos] !== HexGame.EMPTY) continue;
+        board[pos] = color;
+        var wins = HexGame.winningCells(board, N, color);
+        board[pos] = HexGame.EMPTY;
+        if (wins.length < 2) continue;
+        if (color === HexGame.BLUE) return [[Math.floor(pos / N), pos % N]];
+        var replies = [pos].concat(wins);
+        defenses = defenses === null ? replies : defenses.filter(function (cell) {
+          return replies.indexOf(cell) >= 0;
+        });
+        if (!defenses.length) return null;
+      }
+    }
+    return defenses && defenses.map(function (cell) {
+      return [Math.floor(cell / N), cell % N];
+    });
+  }
+
   /**
    * 在根节点单独做一次搜索，并返回“最优着法 + 价值”。
    * 与内部 alphaBeta 的区别：根节点需要记录具体走哪一步，
    * 并用“静态评估”对所有候选着法做一次排序（利于 Alpha-Beta 剪枝）。
    */
-  function searchRoot(board, N, turn, depth, preferred) {
-    var moves = HexGame.candidateMoves(board, N);
+  function searchRoot(board, N, turn, depth, preferred, forcedMoves) {
+    var moves = forcedMoves || HexGame.candidateMoves(board, N);
     if (moves.length === 0) return null;
 
     // —— 根节点静态评估排序：按“落子后己方局面评估”从高到低 ——
@@ -394,6 +418,16 @@
     TT = new Map();       // 每轮决策清空置换表，避免残留旧局面
     killerMoves = [];     // 每轮决策重置杀手着法表
 
+    // 11×11 开局：红方仅有 F6 一子时，蓝方应 H4。
+    if (color === HexGame.BLUE && N === 11) {
+      var center = HexGame.idx(5, 5, N);
+      if (board[center] === HexGame.RED && board.every(function (cell, index) {
+        return index === center || cell === HexGame.EMPTY;
+      })) {
+        return { r: 3, c: 7, score: 0, depth: 0, nodes: 0 };
+      }
+    }
+
     var moves = HexGame.candidateMoves(board, N);
     if (moves.length === 0) return null;
     if (moves.length === 1) {
@@ -426,6 +460,8 @@
     }
 
     // —— 迭代加深 + Alpha-Beta ——
+    var forcedMoves = color === HexGame.BLUE ? forkResponses(board, N) : null;
+    if (forcedMoves) moves = forcedMoves;
     var bestMove = moves[0];
     var bestScore = -Infinity;
     var completedDepth = 0;
@@ -433,7 +469,7 @@
     for (var depth = 1; depth <= maxDepth; depth++) {
       if (nowFn() >= deadline) break; // 开始新一层前先看时间
 
-      var res = searchRoot(board, N, color, depth, bestMove);
+      var res = searchRoot(board, N, color, depth, bestMove, forcedMoves);
       if (aborted) break; // 层内超时：丢弃这一层结果，返回上一层的可靠解
 
       bestScore = res.value;

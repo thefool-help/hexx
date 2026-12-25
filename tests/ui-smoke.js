@@ -113,5 +113,10 @@ if (mv && mv.r === 5 && mv.c === 5) {
   process.exit(1);
 }
 
+b[mv.r * 11 + mv.c] = globalThis.HexGame.RED;
+const reply = globalThis.HexAI.findBestMove(b, 11, globalThis.HexGame.BLUE, { maxDepth: 16, timeLimitMs: 10000 });
+require('assert').deepStrictEqual([reply.r, reply.c], [3, 7]);
+console.log('✓ 11×11 红方首手 F6，蓝方应 H4');
+
 console.log('\nUI 冒烟测试通过');
 process.exit(0);

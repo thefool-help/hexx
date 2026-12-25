@@ -327,33 +327,55 @@
     return computeDistanceInfo(board, N, color).dist;
   }
 
-  /**
-   * 从 color 的视角评估局面优劣。
-   *
-   * 思路：令
-   *   mine = color 还需几步连通（越小越好）
-   *   opp  = 对方还需几步连通（越大越好）
-   * 返回 opp - mine，正值表示 color 占优，负值表示对方占优，0 表示均势。
-   *
-   * 特殊处理：某一方距离为 0 说明该方已经连通（即将获胜/已获胜）。
-   *
-   * @returns {number} 评估值（整数，量级约在 [-N^2, N^2] 之间）
-   */
+  // 从两边沿己方棋子扩展，标记各自一步可达的空格。
+  function winningCells(board, N, color) {
+    var marks = new Uint8Array(board.length);
+    for (var side = 1; side <= 2; side++) {
+      var stack = [];
+      function visit(cell) {
+        if ((marks[cell] & side) || board[cell] === opponent(color)) return;
+        marks[cell] |= side;
+        if (board[cell] === color) stack.push(cell);
+      }
+      var edge = side === 1 ? 0 : N - 1;
+      for (var i = 0; i < N; i++) {
+        visit(color === RED ? idx(edge, i, N) : idx(i, edge, N));
+      }
+      while (stack.length) {
+        var cell = stack.pop();
+        var row = Math.floor(cell / N);
+        var col = cell % N;
+        for (var d = 0; d < DIRS.length; d++) {
+          var r = row + DIRS[d][0];
+          var c = col + DIRS[d][1];
+          if (inBounds(r, c, N)) visit(idx(r, c, N));
+        }
+      }
+    }
+    var wins = [];
+    for (var j = 0; j < marks.length; j++) {
+      if (marks[j] === 3 && board[j] === EMPTY) {
+        wins.push(j);
+        if (wins.length === 2) break;
+      }
+    }
+    return wins;
+  }
+
+  // 桥提供虚拟连通，实际胜负由 isWinAfterMove 判定。
   function evaluate(board, N, color) {
     var mineInfo = computeDistanceInfo(board, N, color);
     var oppInfo = computeDistanceInfo(board, N, opponent(color));
     var mine = mineInfo.dist;
     var opp = oppInfo.dist;
 
-    if (mine === 0) return 100000;  // 己方已连通（必胜）
-    if (opp === 0) return -100000;  // 对方已连通（必败）
+    if (opp <= 1 && winningCells(board, N, opponent(color)).length >= 2) return -90000;
+    if (mine <= 1 && winningCells(board, N, color).length >= 2) return 90000;
+    if (mine === INF) return -100000;
+    if (opp === INF) return 100000;
 
-    // 双杀检测：某方一步即可连通且存在 ≥2 个取胜点，对手无法同时封堵。
-    // 这条弥补了“距离差”评估看不出双杀威胁的盲点，避免地平线效应。
-    if (opp === 1 && oppInfo.width >= 2) return -90000;
-    if (mine === 1 && mineInfo.width >= 2) return 90000;
-
-    return opp - mine;
+    // 距离相同时优先保留更多边界出口。
+    return 32 * (opp - mine) + mineInfo.width - oppInfo.width;
   }
 
   /* ============================ 候选落点生成 ============================ */
@@ -444,6 +466,7 @@
     isWin: isWin,
     computeDistance: computeDistance,
     computeDistanceInfo: computeDistanceInfo,
+    winningCells: winningCells,
     evaluate: evaluate,
     candidateMoves: candidateMoves
   };
